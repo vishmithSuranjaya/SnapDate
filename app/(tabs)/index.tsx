@@ -1,98 +1,230 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import { useRef, useState } from 'react';
+import { Alert, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import ViewShot from 'react-native-view-shot';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
 
 export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+  const [imageUri, setImageUri] = useState<string | null>(null);
+  const [captureStamp, setCaptureStamp] = useState<string | null>(null);
+  
+  const viewShotRef = useRef<ViewShot | null>(null);
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+  const handlePickImage = async () => {
+    // Request permission to access media library
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    
+    if (status !== 'granted') {
+      Alert.alert(
+        'Permission Required',
+        'Please grant permission to access your photos to upload an image.'
+      );
+      return;
+    }
+
+    // Launch image picker
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      quality: 1,
+      exif: true,
+    });
+
+    if (!result.canceled && result.assets[0]) {
+      const asset = result.assets[0];
+      setImageUri(asset.uri);
+
+      // Capture date-time just for naming the file
+      const exif = asset.exif as Record<string, unknown> | undefined;
+      const dt =
+        (exif?.DateTimeOriginal as string | undefined) ||
+        (exif?.DateTime as string | undefined) ||
+        (exif?.DateTimeDigitized as string | undefined);
+      let stamp = '';
+      if (dt && typeof dt === 'string') {
+        // Convert EXIF (timezone-less) to device-local time for naming
+        const [datePart, timePart] = dt.split(' ');
+        if (datePart && timePart) {
+          const [y, m, d] = datePart.split(':').map((v) => Number(v));
+          const [hh, mm, ss] = timePart.split(':').map((v) => Number(v));
+          if ([y, m, d, hh, mm].every((v) => !Number.isNaN(v))) {
+            const exifDate = new Date(y || 0, (m || 1) - 1, d || 1, hh || 0, mm || 0, ss || 0);
+            const Y = exifDate.getFullYear();
+            const M = String(exifDate.getMonth() + 1).padStart(2, '0');
+            const D = String(exifDate.getDate()).padStart(2, '0');
+            const H = String(exifDate.getHours()).padStart(2, '0');
+            const Min = String(exifDate.getMinutes()).padStart(2, '0');
+            const S = String(exifDate.getSeconds()).padStart(2, '0');
+            stamp = `${Y}-${M}-${D}_${H}-${Min}-${S}`;
+          }
+        }
+      }
+      if (!stamp) {
+        const now = new Date();
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        const d = String(now.getDate()).padStart(2, '0');
+        const hh = String(now.getHours()).padStart(2, '0');
+        const mm = String(now.getMinutes()).padStart(2, '0');
+        const ss = String(now.getSeconds()).padStart(2, '0');
+        stamp = `${y}-${m}-${d}_${hh}-${mm}-${ss}`;
+      }
+      setCaptureStamp(stamp);
+    }
+  };
+
+  const handleDownloadImage = async () => {
+    alert('Downloading image...');
+  };
+
+  const handleClearImage = () => {
+    setImageUri(null);
+  };
+
+  return (
+    <View style={styles.container}>
+      <Text style={styles.title}>SnapDate</Text>
+      
+      <TouchableOpacity
+        style={styles.imageTap}
+        onPress={handlePickImage}
+        activeOpacity={0.85}
+      >
+        <View style={styles.imageContainer}>
+          <ViewShot
+            ref={viewShotRef}
+            style={{ flex: 1 }}
+            options={{ format: 'png', quality: 1 }}
+          >
+            {imageUri ? (
+              <>
+                <Image
+                  source={{ uri: imageUri }}
+                  style={styles.image}
+                />
+                {/* Timestamp overlay removed */}
+              </>
+            ) : (
+              <Text style={styles.uploadPrompt}>Tap to upload image</Text>
+            )}
+          </ViewShot>
+          {imageUri && (
+            <TouchableOpacity style={styles.closeButton} onPress={handleClearImage}>
+              <Text style={styles.closeIcon}>×</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      </TouchableOpacity>
+
+      <View style={styles.buttonContainer}>
+        <TouchableOpacity
+          style={styles.pickButton}
+          onPress={handlePickImage}
+        >
+          <Text style={styles.buttonText}>1. Pick Image</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.saveButton}
+          onPress={handleDownloadImage}
+        >
+          <Text style={styles.buttonText}>2. Download Image</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
+  container: {
+    flex: 1,
+    backgroundColor: '#1a1a1a',
+    padding: 20,
+    justifyContent: 'flex-start',
     alignItems: 'center',
-    gap: 8,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+  title: {
+    color: '#fff',
+    fontSize: 28,
+    fontWeight: 'bold',
+    marginBottom: 20,
+    marginTop: 20,
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
+  imageTap: {
+    width: '100%',
+    marginBottom: 20,
+  },
+  imageContainer: {
+    position: 'relative',
+    width: '100%',
+    aspectRatio: 9 / 12,
+    borderRadius: 16,
+    overflow: 'hidden',
+    backgroundColor: '#000',
+  },
+  image: {
+    width: '100%',
+    height: '100%',
+    resizeMode: 'cover',
+  },
+  timestampOverlay: {
     position: 'absolute',
+    bottom: 12,
+    right: 12,
+    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+  },
+  timestampText: {
+    color: '#ff3333',
+    fontSize: 12,
+    fontWeight: '600',
+    lineHeight: 16,
+  },
+  closeButton: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  closeIcon: {
+    color: '#fff',
+    fontSize: 18,
+    fontWeight: '700',
+    lineHeight: 20,
+  },
+  uploadPrompt: {
+    color: '#888',
+    fontSize: 16,
+    fontWeight: '500',
+  },
+  buttonContainer: {
+    width: '100%',
+    gap: 12,
+  },
+  pickButton: {
+    backgroundColor: '#007AFF',
+    paddingVertical: 14,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  saveButton: {
+    backgroundColor: '#34C759',
+    paddingVertical: 14,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  buttonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
   },
 });
